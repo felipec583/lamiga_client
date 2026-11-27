@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Pago cancelado — Panadería La Miga."
+    />
+    <title>Pago cancelado · La Miga</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/order-cancelled.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="logo" href="index.html" aria-label="Volver al catálogo"
+          >La Miga <small>Demo</small></a
+        >
+        <nav class="nav" aria-label="Navegación principal">
+          <a href="index.html">Volver a la tienda</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container section">
+      <section class="account result-page" aria-labelledby="cancel-title">
+        <p class="eyebrow">PAGO</p>
+        <h1 id="cancel-title">Pago cancelado</h1>
+        <p class="lead" id="cancel-summary">
+          No se realizó el cobro. Tu pedido puede seguir en estado
+          <strong>pendiente</strong>.
+        </p>
+        <div
+          id="cancel-feedback"
+          class="form-feedback"
+          role="status"
+          hidden
+        ></div>
+        <div class="result-actions">
+          <button
+            type="button"
+            id="retry-checkout"
+            class="button button-primary"
+            hidden
+          >
+            Reintentar pago
+          </button>
+          <a class="button button-outline" href="index.html"
+            >Volver a la tienda</a
+          >
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container">
+        Proyecto académico · Puedes volver a pagar mientras el pedido esté
+        pendiente.
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Confirmación de pago — Panadería La Miga."
+    />
+    <title>Pago recibido · La Miga</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/order-success.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="logo" href="index.html" aria-label="Volver al catálogo"
+          >La Miga <small>Demo</small></a
+        >
+        <nav class="nav" aria-label="Navegación principal">
+          <a href="index.html">Volver a la tienda</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container section">
+      <section class="account result-page" aria-labelledby="success-title">
+        <p class="eyebrow">PAGO</p>
+        <h1 id="success-title">Pago completado en Stripe</h1>
+        <p class="lead" id="success-summary">
+          Procesando confirmación…
+        </p>
+        <p class="muted" id="success-detail">
+          El estado <strong>pagado</strong> en el sistema se confirma cuando el
+          servidor recibe el aviso de Stripe (webhook). En local, ejecuta
+          <code>stripe listen</code> si aún no marcas el pedido como pagado en
+          la base de datos.
+        </p>
+        <dl class="meta-list" id="success-meta" hidden></dl>
+        <div class="result-actions">
+          <a class="button button-primary" href="index.html"
+            >Seguir comprando</a
+          >
+          <a class="button button-outline" href="index.html#mi-cuenta"
+            >Mi cuenta</a
+          >
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container">
+        Proyecto académico · Modo prueba Stripe · Sin cobros reales con tarjetas
+        de prueba.
+      </div>
+    </footer>
+  </body>
+</html>
