@@ -16,7 +16,10 @@ import { clearFormAlert, showFormAlert } from "./formAlerts.js";
 // --- Catálogo en memoria (API) ---
 
 let catalogProducts = [];
+/** All products loaded from API (unfiltered); cart uses this, not the filtered grid. */
+const catalogProductsById = new Map();
 let deliveryAreas = [];
+let cartStockSyncInFlight = false;
 
 const STORAGE_KEY = CART_STORAGE_KEY;
 
@@ -71,7 +74,35 @@ function save() {
 
 function findProductById(productId) {
   const normalizedProductId = Number(productId);
-  return catalogProducts.find((product) => product.id === normalizedProductId);
+  return catalogProductsById.get(normalizedProductId);
+}
+
+function mergeCatalogRowsIntoProductCache(productRows) {
+  for (const row of productRows) {
+    const enrichedProduct = enrichCatalogProduct(row);
+    catalogProductsById.set(enrichedProduct.id, enrichedProduct);
+  }
+}
+
+function syncDisplayedCatalogStockFromCache() {
+  for (const product of catalogProducts) {
+    const cachedProduct = catalogProductsById.get(product.id);
+    if (cachedProduct) {
+      product.stock = cachedProduct.stock;
+      product.price = cachedProduct.price;
+    }
+  }
+}
+
+function listCartProductsWithQuantity() {
+  const productsInCart = [];
+  for (const productId of Object.keys(state.cart)) {
+    const product = findProductById(productId);
+    if (product && cartQuantity(product.id) > 0) {
+      productsInCart.push(product);
+    }
+  }
+  return productsInCart;
 }
 function available(product) {
   if (!product) {
@@ -134,7 +165,8 @@ async function restoreAuthenticatedSession() {
       showToast(resolveApiErrorMessageSpanish(error));
       return;
     }
-    throw error;
+    authenticatedUser = null;
+    showToast(resolveApiErrorMessageSpanish(error));
   }
 }
 
@@ -299,34 +331,20 @@ function populateDeliveryZoneSelect() {
   }
 }
 
+async function syncCatalogProductCacheFromApi() {
+  const catalogResponse = await fetchCatalogProducts();
+  mergeCatalogRowsIntoProductCache(catalogResponse.products);
+}
+
 async function refreshCartStockFromApi() {
   if (!Object.keys(state.cart).length) {
     return;
   }
 
-  const catalogResponse = await fetchCatalogProducts();
-  const freshProductById = new Map(
-    catalogResponse.products.map((row) => [row.id, enrichCatalogProduct(row)]),
-  );
-
-  for (const product of catalogProducts) {
-    const freshProduct = freshProductById.get(product.id);
-    if (freshProduct) {
-      product.stock = freshProduct.stock;
-      product.price = freshProduct.price;
-    }
-  }
-
-  for (const productId of Object.keys(state.cart)) {
-    const normalizedProductId = Number(productId);
-    if (!findProductById(normalizedProductId) && freshProductById.has(normalizedProductId)) {
-      catalogProducts.push(freshProductById.get(normalizedProductId));
-    }
-  }
-
+  await syncCatalogProductCacheFromApi();
+  syncDisplayedCatalogStockFromCache();
   sanitizeCart();
   save();
-  renderProducts();
   renderCart();
 }
 
@@ -352,6 +370,8 @@ async function reloadCatalogFromApi() {
   const filters = readCatalogFilters();
   const catalogResponse = await fetchCatalogProducts(filters);
   catalogProducts = catalogResponse.products.map(enrichCatalogProduct);
+  mergeCatalogRowsIntoProductCache(catalogResponse.products);
+  syncDisplayedCatalogStockFromCache();
   sanitizeCart();
   save();
   renderProducts();
@@ -411,8 +431,9 @@ function changeQuantity(productId, delta) {
   renderCart();
 }
 function cartSubtotal() {
-  return catalogProducts.reduce(
-    (subtotal, product) => subtotal + cartQuantity(product.id) * product.price,
+  return listCartProductsWithQuantity().reduce(
+    (subtotal, product) =>
+      subtotal + cartQuantity(product.id) * product.price,
     0,
   );
 }
@@ -444,16 +465,14 @@ function deliveryFee() {
 // --- Carrito: render ---
 
 function renderCart() {
-  const unitCount = catalogProducts.reduce(
+  const orderedProducts = listCartProductsWithQuantity();
+  const unitCount = orderedProducts.reduce(
     (totalUnits, product) => totalUnits + cartQuantity(product.id),
     0,
   );
   query("#cart-count").textContent = String(unitCount);
   const cartItems = query("#cart-items");
   cartItems.replaceChildren();
-  const orderedProducts = catalogProducts.filter(
-    (product) => cartQuantity(product.id) > 0,
-  );
   if (!orderedProducts.length) {
     cartItems.append(
       makeElement("p", "empty", "Todavía no agregas productos al carrito."),
@@ -468,7 +487,11 @@ function renderCart() {
   query("#grand-total").textContent = formatCLP(
     subtotal + (subtotal ? deliveryFee() : 0),
   );
-  query("#checkout").disabled = !orderedProducts.length;
+  const checkoutButton = query("#checkout");
+  checkoutButton.disabled = !orderedProducts.length || cartStockSyncInFlight;
+  checkoutButton.textContent = cartStockSyncInFlight
+    ? "Actualizando stock…"
+    : "Confirmar pedido de prueba";
   query("#shipping-fields").hidden = chosenDelivery() !== "shipping";
   query("#guest-checkout-fields").hidden = Boolean(authenticatedUser);
   const selectedAreaId = selectedDeliveryAreaId();
@@ -487,11 +510,15 @@ async function openCart() {
   query("#open-cart").setAttribute("aria-expanded", "true");
   document.body.style.overflow = "hidden";
   syncDeliveryFieldsForSession();
+  cartStockSyncInFlight = Boolean(Object.keys(state.cart).length);
   renderCart();
   try {
     await refreshCartStockFromApi();
   } catch (error) {
     showToast(resolveApiErrorMessageSpanish(error));
+  } finally {
+    cartStockSyncInFlight = false;
+    renderCart();
   }
   query("#close-cart").focus();
 }
@@ -618,12 +645,10 @@ function submitOrder() {
     return;
   }
 
-  const cartLines = catalogProducts
-    .filter((product) => cartQuantity(product.id) > 0)
-    .map((product) => ({
-      productId: product.id,
-      quantity: cartQuantity(product.id),
-    }));
+  const cartLines = listCartProductsWithQuantity().map((product) => ({
+    productId: product.id,
+    quantity: cartQuantity(product.id),
+  }));
 
   for (const cartLine of cartLines) {
     if (cartLine.quantity > available(findProductById(cartLine.productId))) {
@@ -648,9 +673,9 @@ function submitOrder() {
     const product = findProductById(cartLine.productId);
     return {
       id: cartLine.productId,
-      name: product.name,
+      name: product?.name ?? `Producto ${cartLine.productId}`,
       quantity: cartLine.quantity,
-      unitPrice: product.price,
+      unitPrice: product?.price ?? 0,
     };
   });
 
@@ -733,18 +758,22 @@ async function bootstrapShopFromApi() {
     makeElement("p", "muted", "Cargando productos…"),
   );
   try {
-    await Promise.all([reloadCatalogFromApi(), loadDeliveryAreasFromApi()]);
-    await restoreAuthenticatedSession();
-    renderAuthNavigation();
-    renderAccount();
-    syncDeliveryFieldsForSession();
+    await loadDeliveryAreasFromApi();
+    await syncCatalogProductCacheFromApi();
+    await reloadCatalogFromApi();
   } catch (error) {
     const spanishErrorMessage = resolveApiErrorMessageSpanish(error);
     productGrid.replaceChildren(
       makeElement("p", "empty", spanishErrorMessage),
     );
     showToast(spanishErrorMessage);
+    return;
   }
+
+  await restoreAuthenticatedSession();
+  renderAuthNavigation();
+  renderAccount();
+  syncDeliveryFieldsForSession();
 }
 
 void bootstrapShopFromApi();
