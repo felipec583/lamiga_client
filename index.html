@@ -186,6 +186,21 @@
         <div id="cart-items"></div>
         <section class="delivery" aria-labelledby="delivery-title">
           <h3 id="delivery-title">Modalidad de entrega</h3>
+          <div id="guest-checkout-fields" class="guest-checkout" hidden>
+            <label
+              >Correo para el pedido
+              <input
+                id="guest-email"
+                type="email"
+                maxlength="255"
+                inputmode="email"
+                placeholder="tu@correo.cl"
+                autocomplete="email"
+            /></label>
+            <p class="muted tiny">
+              Como invitado, el correo es obligatorio para asociar el pedido.
+            </p>
+          </div>
           <label class="radio-line"
             ><input type="radio" name="delivery" value="pickup" checked />
             Retiro en panadería</label
@@ -196,19 +211,19 @@
           >
           <div id="shipping-fields" hidden>
             <label
-              >Zona de despacho (simulada)
+              >Zona de despacho
               <select id="delivery-zone">
                 <option value="">Selecciona una zona</option>
               </select>
             </label>
             <label
-              >Dirección de ejemplo
+              >Dirección de entrega
               <input
                 id="delivery-address"
                 type="text"
-                maxlength="120"
-                placeholder="Calle de ejemplo 123"
-                autocomplete="off"
+                maxlength="500"
+                placeholder="Calle y número, comuna"
+                autocomplete="street-address"
             /></label>
             <p id="zone-feedback" class="feedback" role="status"></p>
           </div>
@@ -224,7 +239,7 @@
         <div class="total-row grand-total">
           <span>Total</span><strong id="grand-total">$0</strong>
         </div>
-        <p id="cart-feedback" class="feedback" role="status"></p>
+        <div id="cart-feedback" class="form-feedback" role="status"></div>
         <button
           type="button"
           id="checkout"

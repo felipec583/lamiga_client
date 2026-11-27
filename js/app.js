@@ -2,6 +2,7 @@
    El almacenamiento local NO representa autenticación ni almacenamiento seguro. */
 import { CART_STORAGE_KEY } from "./config.js";
 import {
+  buildCreateOrderBody,
   clearAuthenticatedSession,
   fetchCatalogProducts,
   fetchCurrentUser,
@@ -10,6 +11,7 @@ import {
 } from "./api.js";
 import { resolveApiErrorMessageSpanish } from "./apiErrorPresentation.js";
 import { enrichCatalogProduct } from "./catalogPresentation.js";
+import { clearFormAlert, showFormAlert } from "./formAlerts.js";
 
 // --- Catálogo en memoria (API) ---
 
@@ -27,9 +29,9 @@ const formatCLP = (amount) =>
   }).format(amount);
 const DEFAULT_STATE = {
   cart: {},
-  stocks: {},
   orders: [],
   profile: { name: "", address: "" },
+  guestEmail: "",
 };
 
 let authenticatedUser = null;
@@ -43,13 +45,13 @@ function loadState() {
       return structuredClone(DEFAULT_STATE);
     return {
       cart: saved.cart && typeof saved.cart === "object" ? saved.cart : {},
-      stocks:
-        saved.stocks && typeof saved.stocks === "object" ? saved.stocks : {},
       orders: Array.isArray(saved.orders) ? saved.orders : [],
       profile:
         saved.profile && typeof saved.profile === "object"
           ? saved.profile
           : { name: "", address: "" },
+      guestEmail:
+        typeof saved.guestEmail === "string" ? saved.guestEmail : "",
     };
   } catch {
     return structuredClone(DEFAULT_STATE);
@@ -95,7 +97,6 @@ function sanitizeCart() {
     else state.cart[productId] = quantity;
   }
 }
-sanitizeCart();
 
 // --- Utilidades de interfaz ---
 
@@ -269,9 +270,14 @@ function readCatalogFilters() {
   };
 }
 
+function findDeliveryAreaById(areaId) {
+  const normalizedAreaId = Number(areaId);
+  return deliveryAreas.find((area) => area.id === normalizedAreaId);
+}
+
 function populateDeliveryZoneSelect() {
   const zoneSelect = query("#delivery-zone");
-  const previousZoneName = zoneSelect.value;
+  const previousAreaId = zoneSelect.value;
   zoneSelect.replaceChildren();
 
   const placeholderOption = makeElement("option", "", "Selecciona una zona");
@@ -284,12 +290,61 @@ function populateDeliveryZoneSelect() {
       "",
       `${deliveryArea.name} — ${formatCLP(deliveryArea.fee)}`,
     );
-    zoneOption.value = deliveryArea.name;
+    zoneOption.value = String(deliveryArea.id);
     zoneSelect.append(zoneOption);
   }
 
-  if (deliveryAreas.some((area) => area.name === previousZoneName)) {
-    zoneSelect.value = previousZoneName;
+  if (deliveryAreas.some((area) => String(area.id) === previousAreaId)) {
+    zoneSelect.value = previousAreaId;
+  }
+}
+
+async function refreshCartStockFromApi() {
+  if (!Object.keys(state.cart).length) {
+    return;
+  }
+
+  const catalogResponse = await fetchCatalogProducts();
+  const freshProductById = new Map(
+    catalogResponse.products.map((row) => [row.id, enrichCatalogProduct(row)]),
+  );
+
+  for (const product of catalogProducts) {
+    const freshProduct = freshProductById.get(product.id);
+    if (freshProduct) {
+      product.stock = freshProduct.stock;
+      product.price = freshProduct.price;
+    }
+  }
+
+  for (const productId of Object.keys(state.cart)) {
+    const normalizedProductId = Number(productId);
+    if (!findProductById(normalizedProductId) && freshProductById.has(normalizedProductId)) {
+      catalogProducts.push(freshProductById.get(normalizedProductId));
+    }
+  }
+
+  sanitizeCart();
+  save();
+  renderProducts();
+  renderCart();
+}
+
+function syncDeliveryFieldsForSession() {
+  const guestCheckoutFields = query("#guest-checkout-fields");
+  const isLoggedIn = Boolean(authenticatedUser);
+  guestCheckoutFields.hidden = isLoggedIn;
+
+  if (!isLoggedIn) {
+    query("#guest-email").value = state.guestEmail;
+  }
+
+  const savedAddress =
+    state.profile.address?.trim() ||
+    authenticatedUser?.address?.trim() ||
+    "";
+  if (savedAddress) {
+    query("#delivery-address").value = savedAddress;
   }
 }
 
@@ -298,6 +353,7 @@ async function reloadCatalogFromApi() {
   const catalogResponse = await fetchCatalogProducts(filters);
   catalogProducts = catalogResponse.products.map(enrichCatalogProduct);
   sanitizeCart();
+  save();
   renderProducts();
   renderCart();
 }
@@ -366,14 +422,22 @@ function chosenDelivery() {
     document.querySelector('input[name="delivery"]:checked')?.value || "pickup"
   );
 }
+function selectedDeliveryAreaId() {
+  const rawAreaId = query("#delivery-zone").value;
+  if (!rawAreaId) {
+    return null;
+  }
+  const normalizedAreaId = Number(rawAreaId);
+  return Number.isInteger(normalizedAreaId) && normalizedAreaId > 0
+    ? normalizedAreaId
+    : null;
+}
+
 function deliveryFee() {
   if (chosenDelivery() !== "shipping") {
     return 0;
   }
-  const selectedZoneName = query("#delivery-zone").value;
-  const matchingArea = deliveryAreas.find(
-    (area) => area.name === selectedZoneName,
-  );
+  const matchingArea = findDeliveryAreaById(selectedDeliveryAreaId());
   return matchingArea?.fee ?? 0;
 }
 
@@ -406,21 +470,29 @@ function renderCart() {
   );
   query("#checkout").disabled = !orderedProducts.length;
   query("#shipping-fields").hidden = chosenDelivery() !== "shipping";
-  const zone = query("#delivery-zone").value;
+  query("#guest-checkout-fields").hidden = Boolean(authenticatedUser);
+  const selectedAreaId = selectedDeliveryAreaId();
   query("#zone-feedback").textContent =
-    chosenDelivery() === "shipping" && !zone
+    chosenDelivery() === "shipping" && !selectedAreaId
       ? "Selecciona una zona de despacho."
       : "";
 }
 
 // --- Panel del carrito ---
 
-function openCart() {
+async function openCart() {
   query("#cart-panel").hidden = false;
   query("#overlay").hidden = false;
   query("#cart-panel").setAttribute("aria-hidden", "false");
   query("#open-cart").setAttribute("aria-expanded", "true");
   document.body.style.overflow = "hidden";
+  syncDeliveryFieldsForSession();
+  renderCart();
+  try {
+    await refreshCartStockFromApi();
+  } catch (error) {
+    showToast(resolveApiErrorMessageSpanish(error));
+  }
   query("#close-cart").focus();
 }
 function closeCart() {
@@ -493,48 +565,105 @@ function renderHistory() {
 
 // --- Confirmar pedido ---
 
+function isGuestEmailShapeValid(emailValue) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue);
+}
+
 function submitOrder() {
-  query("#cart-feedback").textContent = "";
+  clearFormAlert(query("#cart-feedback"));
   if (cartSubtotal() <= 0) {
-    query("#cart-feedback").textContent = "Primero agrega un producto.";
+    showFormAlert(query("#cart-feedback"), "Primero agrega un producto.");
     return;
   }
-  const method = chosenDelivery();
-  const zone = query("#delivery-zone").value;
-  if (method === "shipping" && !zone) {
-    query("#cart-feedback").textContent =
-      "Selecciona una zona de despacho válida.";
+
+  const deliveryMethod = chosenDelivery();
+  const selectedAreaId = selectedDeliveryAreaId();
+  const deliveryAddress = query("#delivery-address").value.trim();
+  const guestEmailValue = query("#guest-email").value.trim();
+  const isLoggedIn = Boolean(authenticatedUser);
+
+  if (!isLoggedIn) {
+    if (!guestEmailValue) {
+      showFormAlert(
+        query("#cart-feedback"),
+        "Ingresa tu correo para continuar como invitado.",
+      );
+      query("#guest-email").focus();
+      return;
+    }
+    if (!isGuestEmailShapeValid(guestEmailValue)) {
+      showFormAlert(
+        query("#cart-feedback"),
+        "Ingresa un correo electrónico válido.",
+      );
+      query("#guest-email").focus();
+      return;
+    }
+    state.guestEmail = guestEmailValue;
+    save();
+  }
+
+  if (deliveryMethod === "shipping" && !selectedAreaId) {
+    showFormAlert(
+      query("#cart-feedback"),
+      "Selecciona una zona de despacho válida.",
+    );
     return;
   }
-  if (method === "shipping" && !query("#delivery-address").value.trim()) {
-    query("#cart-feedback").textContent =
-      "Ingresa una dirección de ejemplo para el despacho.";
+  if (deliveryMethod === "shipping" && !deliveryAddress) {
+    showFormAlert(
+      query("#cart-feedback"),
+      "Ingresa la dirección de entrega.",
+    );
     return;
   }
-  const items = catalogProducts
+
+  const cartLines = catalogProducts
     .filter((product) => cartQuantity(product.id) > 0)
-    .map(
-    (product) => ({
-      id: product.id,
-      name: product.name,
+    .map((product) => ({
+      productId: product.id,
       quantity: cartQuantity(product.id),
-      unitPrice: product.price,
-    }),
-  );
-  for (const item of items) {
-    if (item.quantity > available(findProductById(item.id))) {
-      query("#cart-feedback").textContent =
-        "El stock cambió; revisa las cantidades.";
+    }));
+
+  for (const cartLine of cartLines) {
+    if (cartLine.quantity > available(findProductById(cartLine.productId))) {
+      showFormAlert(
+        query("#cart-feedback"),
+        "El stock cambió; revisa las cantidades en el carrito.",
+      );
       return;
     }
   }
+
+  buildCreateOrderBody({
+    cartLines,
+    deliveryModeUi: deliveryMethod,
+    idArea: selectedAreaId,
+    address: deliveryAddress,
+    guestEmail: guestEmailValue,
+    isAuthenticated: isLoggedIn,
+  });
+
+  const items = cartLines.map((cartLine) => {
+    const product = findProductById(cartLine.productId);
+    return {
+      id: cartLine.productId,
+      name: product.name,
+      quantity: cartLine.quantity,
+      unitPrice: product.price,
+    };
+  });
+
+  const deliveryArea = findDeliveryAreaById(selectedAreaId);
   const total = cartSubtotal() + deliveryFee();
   const code = `D-${String(Date.now()).slice(-6)}`;
   const order = {
     code,
     date: new Date().toLocaleString("es-CL"),
     delivery:
-      method === "pickup" ? "Retiro en panadería" : `Despacho (${zone})`,
+      deliveryMethod === "pickup"
+        ? "Retiro en panadería"
+        : `Despacho (${deliveryArea?.name ?? "zona"})`,
     items,
     total,
   };
@@ -572,7 +701,9 @@ query("#clear-filters").addEventListener("click", () => {
     showToast(resolveApiErrorMessageSpanish(error));
   });
 });
-query("#open-cart").addEventListener("click", openCart);
+query("#open-cart").addEventListener("click", () => {
+  void openCart();
+});
 query("#close-cart").addEventListener("click", closeCart);
 query("#overlay").addEventListener("click", closeCart);
 document.addEventListener("keydown", (event) => {
@@ -606,6 +737,7 @@ async function bootstrapShopFromApi() {
     await restoreAuthenticatedSession();
     renderAuthNavigation();
     renderAccount();
+    syncDeliveryFieldsForSession();
   } catch (error) {
     const spanishErrorMessage = resolveApiErrorMessageSpanish(error);
     productGrid.replaceChildren(

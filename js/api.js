@@ -101,3 +101,37 @@ export function clearAuthenticatedSession() {
 export async function fetchCurrentUser() {
   return apiFetch("/auth/me", { useAuthentication: true });
 }
+
+/**
+ * Maps shop UI delivery values to POST /orders body (shipping → delivery).
+ */
+export function buildCreateOrderBody({
+  cartLines,
+  deliveryModeUi,
+  idArea,
+  address,
+  guestEmail,
+  isAuthenticated,
+}) {
+  const deliveryMode =
+    deliveryModeUi === "shipping" ? "delivery" : "pickup";
+
+  const orderBody = {
+    items: cartLines.map((line) => ({
+      product_id: line.productId,
+      qty: line.quantity,
+    })),
+    delivery_mode: deliveryMode,
+  };
+
+  if (deliveryMode === "delivery") {
+    orderBody.id_area = idArea;
+    orderBody.address = address.trim();
+  }
+
+  if (!isAuthenticated) {
+    orderBody.guest_email = guestEmail.trim();
+  }
+
+  return orderBody;
+}
