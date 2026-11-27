@@ -144,3 +144,11 @@ export async function createOrder(orderBody) {
     useAuthentication: sendBearerToken,
   });
 }
+
+export async function createCheckoutSession(orderId) {
+  const sendBearerToken = Boolean(getAuthenticatedToken());
+  return apiFetch(`/orders/${orderId}/checkout-session`, {
+    method: "POST",
+    useAuthentication: sendBearerToken,
+  });
+}

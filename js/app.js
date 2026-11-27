@@ -1,8 +1,9 @@
-/* MVP académico. Catálogo, zonas y POST /orders desde API; pago Stripe en 3.7+. */
+/* MVP académico. Catálogo, POST /orders y redirect a Stripe Checkout. */
 import { CART_STORAGE_KEY } from "./config.js";
 import {
   buildCreateOrderBody,
   clearAuthenticatedSession,
+  createCheckoutSession,
   createOrder,
   fetchCatalogProducts,
   fetchCurrentUser,
@@ -504,11 +505,11 @@ function renderCart() {
   checkoutButton.disabled =
     !orderedProducts.length || cartStockSyncInFlight || orderSubmitInFlight;
   if (orderSubmitInFlight) {
-    checkoutButton.textContent = "Creando pedido…";
+    checkoutButton.textContent = "Procesando…";
   } else if (cartStockSyncInFlight) {
     checkoutButton.textContent = "Actualizando stock…";
   } else {
-    checkoutButton.textContent = "Crear pedido pendiente";
+    checkoutButton.textContent = "Confirmar y pagar";
   }
   query("#shipping-fields").hidden = chosenDelivery() !== "shipping";
   query("#guest-checkout-fields").hidden = Boolean(authenticatedUser);
@@ -733,14 +734,36 @@ async function submitOrder() {
 
     state.cart = {};
     save();
+    renderCart();
 
-    await syncCatalogProductCacheFromApi();
-    await reloadCatalogFromApi();
-    renderHistory();
-    closeCart();
-    showToast(
-      `Pedido #${apiOrder.id} creado (estado: pendiente). El pago se conectará en el siguiente paso.`,
-    );
+    let checkoutResponse;
+    try {
+      checkoutResponse = await createCheckoutSession(apiOrder.id);
+    } catch (checkoutError) {
+      showFormAlert(
+        query("#cart-feedback"),
+        `${resolveApiErrorMessageSpanish(checkoutError)} (Pedido #${apiOrder.id} quedó pendiente.)`,
+      );
+      await syncCatalogProductCacheFromApi();
+      await reloadCatalogFromApi();
+      renderHistory();
+      closeCart();
+      return;
+    }
+
+    if (!checkoutResponse.checkoutUrl) {
+      showFormAlert(
+        query("#cart-feedback"),
+        `No se recibió URL de pago. Pedido #${apiOrder.id} quedó pendiente.`,
+      );
+      await syncCatalogProductCacheFromApi();
+      await reloadCatalogFromApi();
+      renderHistory();
+      closeCart();
+      return;
+    }
+
+    window.location.href = checkoutResponse.checkoutUrl;
   } catch (error) {
     showFormAlert(
       query("#cart-feedback"),

@@ -15,6 +15,9 @@ const ERROR_MESSAGES_BY_CODE = {
   guest_email_forbidden:
     "Si iniciaste sesión, no debes enviar correo de invitado.",
   order_not_pending: "Este pedido ya no admite pago.",
+  stripe_checkout_failed:
+    "No se pudo abrir la pantalla de pago. Intenta de nuevo o contacta soporte.",
+  invalid_order_total: "El total del pedido no es válido para el pago.",
   internal_error: "Error en el servidor. Intenta más tarde.",
 };
 
@@ -33,6 +36,12 @@ const ERROR_MESSAGES_BY_ENGLISH_TEXT = {
   "Insufficient stock for one or more products":
     "No hay stock suficiente para uno o más productos.",
   "Delivery area not found": "La zona de despacho seleccionada no existe.",
+  "Stripe did not return a checkout URL":
+    "No se pudo abrir la pantalla de pago. Intenta de nuevo.",
+  "Bearer token required for this order":
+    "Debes iniciar sesión para pagar este pedido.",
+  "Only pending orders can start checkout":
+    "Este pedido ya no admite pago.",
 };
 
 function resolveValidationIssueMessageSpanish(issue) {
