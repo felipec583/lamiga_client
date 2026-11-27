@@ -152,3 +152,19 @@ export async function createCheckoutSession(orderId) {
     useAuthentication: sendBearerToken,
   });
 }
+
+export async function fetchMyOrders(limit = 15) {
+  const requestPath =
+    limit !== undefined
+      ? `/orders?limit=${encodeURIComponent(String(limit))}`
+      : "/orders";
+  return apiFetch(requestPath, { useAuthentication: true });
+}
+
+export async function updateMyProfile(profileBody) {
+  return apiFetch("/users/me", {
+    method: "PATCH",
+    body: profileBody,
+    useAuthentication: true,
+  });
+}

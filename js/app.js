@@ -8,7 +8,9 @@ import {
   fetchCatalogProducts,
   fetchCurrentUser,
   fetchDeliveryAreas,
+  fetchMyOrders,
   getAuthenticatedToken,
+  updateMyProfile,
 } from "./api.js";
 import { resolveApiErrorMessageSpanish } from "./apiErrorPresentation.js";
 import { enrichCatalogProduct } from "./catalogPresentation.js";
@@ -34,10 +36,11 @@ const formatCLP = (amount) =>
   }).format(amount);
 const DEFAULT_STATE = {
   cart: {},
-  orders: [],
   profile: { name: "", address: "" },
   guestEmail: "",
 };
+
+let orderHistoryFromApi = [];
 
 let authenticatedUser = null;
 
@@ -50,7 +53,6 @@ function loadState() {
       return structuredClone(DEFAULT_STATE);
     return {
       cart: saved.cart && typeof saved.cart === "object" ? saved.cart : {},
-      orders: Array.isArray(saved.orders) ? saved.orders : [],
       profile:
         saved.profile && typeof saved.profile === "object"
           ? saved.profile
@@ -154,6 +156,7 @@ function clearCartBecauseSessionEnded() {
 function endAuthenticatedSession({ notifyUser = true } = {}) {
   clearAuthenticatedSession();
   authenticatedUser = null;
+  orderHistoryFromApi = [];
   clearCartBecauseSessionEnded();
   syncDeliveryFieldsForSession();
   renderAuthNavigation();
@@ -577,35 +580,111 @@ function renderAccount() {
   query("#delivery-address").value = String(
     state.profile.address || authenticatedUser.address || "",
   );
+  void loadOrderHistoryFromApi();
+}
+
+function formatOrderStatusSpanish(status) {
+  if (status === "paid") {
+    return "pagado";
+  }
+  if (status === "pending") {
+    return "pendiente";
+  }
+  return status ?? "desconocido";
+}
+
+function formatApiOrderDeliveryLabel(apiOrder) {
+  if (apiOrder.delivery_mode === "pickup") {
+    return "Retiro en panadería";
+  }
+  const area = findDeliveryAreaById(apiOrder.id_area);
+  const addressSuffix = apiOrder.address ? ` · ${apiOrder.address}` : "";
+  return `Despacho (${area?.name ?? "zona"})${addressSuffix}`;
+}
+
+function formatApiOrderLineSummary(apiOrder) {
+  return apiOrder.lines
+    .map((line) => {
+      const product = findProductById(line.product_id);
+      const productName = product?.name ?? `Producto ${line.product_id}`;
+      return `${productName} × ${line.qty}`;
+    })
+    .join(", ");
+}
+
+async function loadOrderHistoryFromApi() {
+  if (!authenticatedUser) {
+    orderHistoryFromApi = [];
+    renderHistory();
+    return;
+  }
+
+  try {
+    const ordersResponse = await fetchMyOrders();
+    orderHistoryFromApi = ordersResponse.orders ?? [];
+  } catch (error) {
+    orderHistoryFromApi = [];
+    showToast(resolveApiErrorMessageSpanish(error));
+  }
   renderHistory();
 }
+
 function renderHistory() {
   const historyArea = query("#order-history");
   historyArea.replaceChildren();
-  if (!state.orders.length) {
+  if (!authenticatedUser) {
+    return;
+  }
+  if (!orderHistoryFromApi.length) {
     historyArea.append(
-      makeElement("p", "muted", "No se han confirmado pedidos de prueba."),
+      makeElement("p", "muted", "Aún no tienes pedidos en tu cuenta."),
     );
     return;
   }
-  for (const order of state.orders.slice().reverse().slice(0, 15)) {
+  for (const apiOrder of orderHistoryFromApi) {
     const entry = makeElement("div", "history-entry");
+    const createdAtLabel = new Date(apiOrder.created_at).toLocaleString("es-CL");
     entry.append(
       makeElement(
         "strong",
         "",
-        `Pedido ${order.code} · ${formatCLP(order.total)}`,
+        `Pedido #${apiOrder.id} · ${formatCLP(apiOrder.total)} · ${formatOrderStatusSpanish(apiOrder.status)}`,
       ),
-      makeElement("small", "", `${order.date} · ${order.delivery}`),
       makeElement(
         "small",
         "",
-        order.items
-          .map((lineItem) => `${lineItem.name} × ${lineItem.quantity}`)
-          .join(", "),
+        `${createdAtLabel} · ${formatApiOrderDeliveryLabel(apiOrder)}`,
       ),
+      makeElement("small", "", formatApiOrderLineSummary(apiOrder)),
     );
     historyArea.append(entry);
+  }
+}
+
+async function saveProfileToApi() {
+  const profileName = query("#saved-name").value.trim();
+  const profileAddress = query("#saved-address").value.trim();
+  const feedbackHost = query("#saved-feedback");
+
+  if (!profileName && !profileAddress) {
+    showFormAlert(feedbackHost, "Ingresa al menos un nombre o una dirección.");
+    return;
+  }
+
+  try {
+    const profileBody = {
+      ...(profileName ? { name: profileName } : {}),
+      address: profileAddress || null,
+    };
+    const updateResponse = await updateMyProfile(profileBody);
+    authenticatedUser = updateResponse.user;
+    syncProfileFromAuthenticatedUser(authenticatedUser);
+    query("#delivery-address").value = String(state.profile.address || "");
+    showFormAlert(feedbackHost, "Datos guardados en tu cuenta.", {
+      variant: "success",
+    });
+  } catch (error) {
+    showFormAlert(feedbackHost, resolveApiErrorMessageSpanish(error));
   }
 }
 
@@ -613,32 +692,6 @@ function renderHistory() {
 
 function isGuestEmailShapeValid(emailValue) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue);
-}
-
-function formatDeliveryLabel(deliveryMethod, selectedAreaId) {
-  if (deliveryMethod === "pickup") {
-    return "Retiro en panadería";
-  }
-  const deliveryArea = findDeliveryAreaById(selectedAreaId);
-  return `Despacho (${deliveryArea?.name ?? "zona"})`;
-}
-
-function mapApiOrderToLocalHistory(apiOrder, deliveryLabel) {
-  return {
-    code: `#${apiOrder.id}`,
-    date: new Date(apiOrder.created_at).toLocaleString("es-CL"),
-    delivery: deliveryLabel,
-    items: apiOrder.lines.map((line) => {
-      const product = findProductById(line.product_id);
-      return {
-        name: product?.name ?? `Producto ${line.product_id}`,
-        quantity: line.qty,
-      };
-    }),
-    total: apiOrder.total,
-    orderId: apiOrder.id,
-    status: apiOrder.status,
-  };
 }
 
 async function submitOrder() {
@@ -717,20 +770,12 @@ async function submitOrder() {
     isAuthenticated: isLoggedIn,
   });
 
-  const deliveryLabel = formatDeliveryLabel(deliveryMethod, selectedAreaId);
   orderSubmitInFlight = true;
   renderCart();
 
   try {
     const createOrderResponse = await createOrder(orderBody);
     const apiOrder = createOrderResponse.order;
-
-    if (authenticatedUser) {
-      state.orders.push(mapApiOrderToLocalHistory(apiOrder, deliveryLabel));
-      if (state.orders.length > 30) {
-        state.orders.shift();
-      }
-    }
 
     state.cart = {};
     save();
@@ -746,7 +791,7 @@ async function submitOrder() {
       );
       await syncCatalogProductCacheFromApi();
       await reloadCatalogFromApi();
-      renderHistory();
+      await loadOrderHistoryFromApi();
       closeCart();
       return;
     }
@@ -758,7 +803,7 @@ async function submitOrder() {
       );
       await syncCatalogProductCacheFromApi();
       await reloadCatalogFromApi();
-      renderHistory();
+      await loadOrderHistoryFromApi();
       closeCart();
       return;
     }
@@ -818,14 +863,7 @@ document
   .forEach((input) => input.addEventListener("change", renderCart));
 query("#delivery-zone").addEventListener("change", renderCart);
 query("#save-data").addEventListener("click", () => {
-  state.profile = {
-    name: query("#saved-name").value.trim(),
-    address: query("#saved-address").value.trim(),
-  };
-  save();
-  query("#saved-feedback").textContent =
-    "Datos guardados en este navegador para el checkout.";
-  query("#delivery-address").value = state.profile.address;
+  void saveProfileToApi();
 });
 query("#checkout").addEventListener("click", () => {
   void submitOrder();
@@ -855,6 +893,9 @@ async function bootstrapShopFromApi() {
   renderAuthNavigation();
   renderAccount();
   syncDeliveryFieldsForSession();
+  if (authenticatedUser) {
+    await loadOrderHistoryFromApi();
+  }
 }
 
 void bootstrapShopFromApi();
