@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Prototipo funcional de carrito de compras para una panadería."
+    />
+    <title>Panadería La Miga</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="logo" href="#inicio" aria-label="Ir al catálogo"
+          >La Miga <small>Demo</small></a
+        >
+        <nav class="nav" aria-label="Navegación principal">
+          <a href="#catalogo">Productos</a>
+          <a href="#mi-cuenta">Mi cuenta</a>
+          <button
+            type="button"
+            id="open-cart"
+            class="cart-button"
+            aria-controls="cart-panel"
+            aria-expanded="false"
+          >
+            Carrito <span id="cart-count" class="counter">0</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="inicio" class="container">
+      <section class="intro" aria-labelledby="intro-title">
+        <div>
+          <span class="eyebrow">PROTOTIPO ACADÉMICO · SIN COMPRAS REALES</span>
+          <h1 id="intro-title">Elige tus productos de panadería</h1>
+          <p>
+            Explora los productos, revisa sus precios y agrégalos al carrito.
+            Esta es una demostración local del proceso de compra.
+          </p>
+          <a class="button button-primary" href="#catalogo">Ver productos</a>
+        </div>
+        <div class="intro-mark" aria-hidden="true">🥖</div>
+      </section>
+
+      <section class="section" id="catalogo" aria-labelledby="catalogo-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">CATÁLOGO</p>
+            <h2 id="catalogo-title">Productos disponibles</h2>
+          </div>
+          <p id="product-count" class="muted" role="status"></p>
+        </div>
+        <div class="filters" role="group" aria-label="Filtros del catálogo">
+          <label>
+            Categoría
+            <select id="filter-category">
+              <option value="todas">Todas las categorías</option>
+              <option value="Pan">Pan</option>
+              <option value="Dulces">Dulces</option>
+              <option value="Salados">Salados</option>
+            </select>
+          </label>
+          <label>
+            Precio máximo
+            <select id="filter-price">
+              <option value="0">Sin límite</option>
+              <option value="1500">Hasta $1.500</option>
+              <option value="3000">Hasta $3.000</option>
+              <option value="5000">Hasta $5.000</option>
+            </select>
+          </label>
+          <button
+            id="clear-filters"
+            type="button"
+            class="button button-outline"
+          >
+            Limpiar filtros
+          </button>
+        </div>
+        <div id="product-grid" class="product-grid" aria-live="polite"></div>
+      </section>
+
+      <section
+        class="section account"
+        id="mi-cuenta"
+        aria-labelledby="account-title"
+      >
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">PERFILES DEL SISTEMA</p>
+            <h2 id="account-title">Mi cuenta</h2>
+          </div>
+        </div>
+        <p class="muted">
+          Para probar los dos roles definidos en el informe, puedes cambiar
+          entre invitado y cliente registrado. El acceso es una simulación; no
+          se crean cuentas reales.
+        </p>
+        <div class="mode-switch" role="group" aria-label="Tipo de usuario">
+          <button
+            type="button"
+            class="mode-button is-active"
+            id="mode-guest"
+            aria-pressed="true"
+          >
+            Invitado
+          </button>
+          <button
+            type="button"
+            class="mode-button"
+            id="mode-client"
+            aria-pressed="false"
+          >
+            Cliente registrado (demo)
+          </button>
+        </div>
+        <div class="account-panel" id="guest-message">
+          <p>
+            Como <strong>invitado</strong> puedes consultar productos, utilizar
+            el carrito y simular un pedido. El historial y los datos guardados
+            solo están disponibles en el modo cliente.
+          </p>
+        </div>
+        <div class="account-panel" id="client-panel" hidden>
+          <h3>Datos de entrega guardados (demo)</h3>
+          <p class="muted">
+            Se guardan únicamente en este navegador. No introduzcas datos
+            personales reales.
+          </p>
+          <div class="form-grid">
+            <label
+              >Nombre de ejemplo
+              <input
+                id="saved-name"
+                type="text"
+                maxlength="60"
+                placeholder="Cliente de prueba"
+                autocomplete="off"
+            /></label>
+            <label
+              >Dirección de ejemplo
+              <input
+                id="saved-address"
+                type="text"
+                maxlength="120"
+                placeholder="Calle de ejemplo 123"
+                autocomplete="off"
+            /></label>
+          </div>
+          <button type="button" id="save-data" class="button button-outline">
+            Guardar datos de prueba
+          </button>
+          <p id="saved-feedback" class="feedback" role="status"></p>
+          <h3>Historial de pedidos simulados</h3>
+          <div id="order-history" class="history"></div>
+        </div>
+      </section>
+    </main>
+
+    <div id="overlay" class="overlay" hidden></div>
+    <aside
+      id="cart-panel"
+      class="cart-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cart-title"
+      aria-hidden="true"
+      hidden
+    >
+      <div class="panel-header">
+        <h2 id="cart-title">Carrito de compras</h2>
+        <button
+          type="button"
+          id="close-cart"
+          class="icon-button"
+          aria-label="Cerrar carrito"
+        >
+          ✕
+        </button>
+      </div>
+      <div class="cart-scroll">
+        <div id="cart-items"></div>
+        <section class="delivery" aria-labelledby="delivery-title">
+          <h3 id="delivery-title">Modalidad de entrega</h3>
+          <label class="radio-line"
+            ><input type="radio" name="delivery" value="pickup" checked />
+            Retiro en panadería</label
+          >
+          <label class="radio-line"
+            ><input type="radio" name="delivery" value="shipping" /> Despacho a
+            domicilio</label
+          >
+          <div id="shipping-fields" hidden>
+            <label
+              >Zona de despacho (simulada)
+              <select id="delivery-zone">
+                <option value="">Selecciona una zona</option>
+              </select>
+            </label>
+            <label
+              >Dirección de ejemplo
+              <input
+                id="delivery-address"
+                type="text"
+                maxlength="120"
+                placeholder="Calle de ejemplo 123"
+                autocomplete="off"
+            /></label>
+            <p id="zone-feedback" class="feedback" role="status"></p>
+          </div>
+        </section>
+      </div>
+      <div class="cart-footer">
+        <div class="total-row">
+          <span>Subtotal</span><strong id="subtotal">$0</strong>
+        </div>
+        <div class="total-row">
+          <span>Despacho</span><strong id="shipping-cost">$0</strong>
+        </div>
+        <div class="total-row grand-total">
+          <span>Total</span><strong id="grand-total">$0</strong>
+        </div>
+        <p id="cart-feedback" class="feedback" role="status"></p>
+        <button
+          type="button"
+          id="checkout"
+          class="button button-primary button-block"
+        >
+          Confirmar pedido de prueba
+        </button>
+        <p class="tiny">
+          No se realiza ningún pago ni se envía un pedido real.
+        </p>
+      </div>
+    </aside>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <footer class="footer">
+      <div class="container">
+        Proyecto académico · Productos, precios, stock y cobertura ficticios ·
+        Sin servicio comercial real.
+      </div>
+    </footer>
+  </body>
+</html>
+

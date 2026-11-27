@@ -1,0 +1,80 @@
+import {
+  API_BASE_URL,
+  AUTH_TOKEN_STORAGE_KEY,
+} from "./config.js";
+
+export { API_BASE_URL, AUTH_TOKEN_STORAGE_KEY };
+
+export function getAuthenticatedToken() {
+  return localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+}
+
+export function setAuthenticatedToken(tokenValue) {
+  if (tokenValue) {
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, tokenValue);
+    return;
+  }
+  localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+}
+
+export async function apiFetch(
+  relativePath,
+  { method = "GET", body, useAuthentication = false } = {},
+) {
+  const requestHeaders = { Accept: "application/json" };
+
+  if (body !== undefined) {
+    requestHeaders["Content-Type"] = "application/json";
+  }
+
+  if (useAuthentication) {
+    const authenticatedToken = getAuthenticatedToken();
+    if (authenticatedToken) {
+      requestHeaders.Authorization = `Bearer ${authenticatedToken}`;
+    }
+  }
+
+  const response = await fetch(`${API_BASE_URL}${relativePath}`, {
+    method,
+    headers: requestHeaders,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  let responsePayload = {};
+  try {
+    responsePayload = await response.json();
+  } catch {
+    responsePayload = {};
+  }
+
+  if (!response.ok) {
+    const apiError = new Error(
+      responsePayload.message ?? `Request failed (${response.status})`,
+    );
+    apiError.statusCode = response.status;
+    apiError.code = responsePayload.error;
+    apiError.issues = responsePayload.issues;
+    throw apiError;
+  }
+
+  return responsePayload;
+}
+
+export async function fetchCatalogProducts({ category, maxPrice } = {}) {
+  const queryParameters = new URLSearchParams();
+  if (category) {
+    queryParameters.set("category", category);
+  }
+  if (maxPrice !== undefined && maxPrice > 0) {
+    queryParameters.set("maxPrice", String(maxPrice));
+  }
+  const queryString = queryParameters.toString();
+  const requestPath = queryString
+    ? `/products?${queryString}`
+    : "/products";
+  return apiFetch(requestPath);
+}
+
+export async function fetchDeliveryAreas() {
+  return apiFetch("/areas");
+}

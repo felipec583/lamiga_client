@@ -1,0 +1,15 @@
+function resolveApiBaseUrl() {
+  const hostname = window.location.hostname;
+  const isLocalDevelopment =
+    hostname === "localhost" || hostname === "127.0.0.1";
+
+  if (isLocalDevelopment) {
+    return "http://127.0.0.1:4000";
+  }
+
+  return "https://your-api.onrender.com";
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
+export const AUTH_TOKEN_STORAGE_KEY = "laMigaAuthToken";
+export const CART_STORAGE_KEY = "panaderia_mvp_v1";
