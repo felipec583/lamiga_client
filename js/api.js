@@ -135,3 +135,12 @@ export function buildCreateOrderBody({
 
   return orderBody;
 }
+
+export async function createOrder(orderBody) {
+  const sendBearerToken = Boolean(getAuthenticatedToken());
+  return apiFetch("/orders", {
+    method: "POST",
+    body: orderBody,
+    useAuthentication: sendBearerToken,
+  });
+}

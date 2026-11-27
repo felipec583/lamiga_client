@@ -30,6 +30,9 @@ const ERROR_MESSAGES_BY_ENGLISH_TEXT = {
   "Unauthorized": "No tienes permiso para esta acción.",
   "Resource already exists": "Ese dato ya existe en el sistema.",
   "Internal server error": "Error en el servidor. Intenta más tarde.",
+  "Insufficient stock for one or more products":
+    "No hay stock suficiente para uno o más productos.",
+  "Delivery area not found": "La zona de despacho seleccionada no existe.",
 };
 
 function resolveValidationIssueMessageSpanish(issue) {

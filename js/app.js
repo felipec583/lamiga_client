@@ -1,9 +1,9 @@
-/* MVP académico. Catálogo y zonas desde API; pedidos locales hasta fase 3.6+.
-   El almacenamiento local NO representa autenticación ni almacenamiento seguro. */
+/* MVP académico. Catálogo, zonas y POST /orders desde API; pago Stripe en 3.7+. */
 import { CART_STORAGE_KEY } from "./config.js";
 import {
   buildCreateOrderBody,
   clearAuthenticatedSession,
+  createOrder,
   fetchCatalogProducts,
   fetchCurrentUser,
   fetchDeliveryAreas,
@@ -20,6 +20,7 @@ let catalogProducts = [];
 const catalogProductsById = new Map();
 let deliveryAreas = [];
 let cartStockSyncInFlight = false;
+let orderSubmitInFlight = false;
 
 const STORAGE_KEY = CART_STORAGE_KEY;
 
@@ -139,13 +140,25 @@ function syncProfileFromAuthenticatedUser(user) {
   save();
 }
 
+function clearCartBecauseSessionEnded() {
+  state.cart = {};
+  save();
+  renderCart();
+  renderProducts();
+  if (!query("#cart-panel").hidden) {
+    closeCart();
+  }
+}
+
 function endAuthenticatedSession({ notifyUser = true } = {}) {
   clearAuthenticatedSession();
   authenticatedUser = null;
+  clearCartBecauseSessionEnded();
+  syncDeliveryFieldsForSession();
   renderAuthNavigation();
   renderAccount();
   if (notifyUser) {
-    showToast("Sesión cerrada.");
+    showToast("Sesión cerrada. El carrito se vació.");
   }
 }
 
@@ -488,10 +501,15 @@ function renderCart() {
     subtotal + (subtotal ? deliveryFee() : 0),
   );
   const checkoutButton = query("#checkout");
-  checkoutButton.disabled = !orderedProducts.length || cartStockSyncInFlight;
-  checkoutButton.textContent = cartStockSyncInFlight
-    ? "Actualizando stock…"
-    : "Confirmar pedido de prueba";
+  checkoutButton.disabled =
+    !orderedProducts.length || cartStockSyncInFlight || orderSubmitInFlight;
+  if (orderSubmitInFlight) {
+    checkoutButton.textContent = "Creando pedido…";
+  } else if (cartStockSyncInFlight) {
+    checkoutButton.textContent = "Actualizando stock…";
+  } else {
+    checkoutButton.textContent = "Crear pedido pendiente";
+  }
   query("#shipping-fields").hidden = chosenDelivery() !== "shipping";
   query("#guest-checkout-fields").hidden = Boolean(authenticatedUser);
   const selectedAreaId = selectedDeliveryAreaId();
@@ -596,8 +614,37 @@ function isGuestEmailShapeValid(emailValue) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue);
 }
 
-function submitOrder() {
+function formatDeliveryLabel(deliveryMethod, selectedAreaId) {
+  if (deliveryMethod === "pickup") {
+    return "Retiro en panadería";
+  }
+  const deliveryArea = findDeliveryAreaById(selectedAreaId);
+  return `Despacho (${deliveryArea?.name ?? "zona"})`;
+}
+
+function mapApiOrderToLocalHistory(apiOrder, deliveryLabel) {
+  return {
+    code: `#${apiOrder.id}`,
+    date: new Date(apiOrder.created_at).toLocaleString("es-CL"),
+    delivery: deliveryLabel,
+    items: apiOrder.lines.map((line) => {
+      const product = findProductById(line.product_id);
+      return {
+        name: product?.name ?? `Producto ${line.product_id}`,
+        quantity: line.qty,
+      };
+    }),
+    total: apiOrder.total,
+    orderId: apiOrder.id,
+    status: apiOrder.status,
+  };
+}
+
+async function submitOrder() {
   clearFormAlert(query("#cart-feedback"));
+  if (cartStockSyncInFlight || orderSubmitInFlight) {
+    return;
+  }
   if (cartSubtotal() <= 0) {
     showFormAlert(query("#cart-feedback"), "Primero agrega un producto.");
     return;
@@ -660,7 +707,7 @@ function submitOrder() {
     }
   }
 
-  buildCreateOrderBody({
+  const orderBody = buildCreateOrderBody({
     cartLines,
     deliveryModeUi: deliveryMethod,
     idArea: selectedAreaId,
@@ -669,42 +716,51 @@ function submitOrder() {
     isAuthenticated: isLoggedIn,
   });
 
-  const items = cartLines.map((cartLine) => {
-    const product = findProductById(cartLine.productId);
-    return {
-      id: cartLine.productId,
-      name: product?.name ?? `Producto ${cartLine.productId}`,
-      quantity: cartLine.quantity,
-      unitPrice: product?.price ?? 0,
-    };
-  });
-
-  const deliveryArea = findDeliveryAreaById(selectedAreaId);
-  const total = cartSubtotal() + deliveryFee();
-  const code = `D-${String(Date.now()).slice(-6)}`;
-  const order = {
-    code,
-    date: new Date().toLocaleString("es-CL"),
-    delivery:
-      deliveryMethod === "pickup"
-        ? "Retiro en panadería"
-        : `Despacho (${deliveryArea?.name ?? "zona"})`,
-    items,
-    total,
-  };
-  if (authenticatedUser) {
-    state.orders.push(order);
-    if (state.orders.length > 30) state.orders.shift();
-  }
-  state.cart = {};
-  save();
-  renderProducts();
+  const deliveryLabel = formatDeliveryLabel(deliveryMethod, selectedAreaId);
+  orderSubmitInFlight = true;
   renderCart();
-  renderHistory();
-  closeCart();
-  showToast(
-    `Pedido de prueba ${code} confirmado. No se ha realizado ninguna compra real.`,
-  );
+
+  try {
+    const createOrderResponse = await createOrder(orderBody);
+    const apiOrder = createOrderResponse.order;
+
+    if (authenticatedUser) {
+      state.orders.push(mapApiOrderToLocalHistory(apiOrder, deliveryLabel));
+      if (state.orders.length > 30) {
+        state.orders.shift();
+      }
+    }
+
+    state.cart = {};
+    save();
+
+    await syncCatalogProductCacheFromApi();
+    await reloadCatalogFromApi();
+    renderHistory();
+    closeCart();
+    showToast(
+      `Pedido #${apiOrder.id} creado (estado: pendiente). El pago se conectará en el siguiente paso.`,
+    );
+  } catch (error) {
+    showFormAlert(
+      query("#cart-feedback"),
+      resolveApiErrorMessageSpanish(error),
+    );
+    if (error.code === "insufficient_stock") {
+      try {
+        await syncCatalogProductCacheFromApi();
+        sanitizeCart();
+        save();
+        renderProducts();
+        renderCart();
+      } catch {
+        showToast("No se pudo refrescar el stock desde la API.");
+      }
+    }
+  } finally {
+    orderSubmitInFlight = false;
+    renderCart();
+  }
 }
 
 // --- Event listeners ---
@@ -748,7 +804,9 @@ query("#save-data").addEventListener("click", () => {
     "Datos guardados en este navegador para el checkout.";
   query("#delivery-address").value = state.profile.address;
 });
-query("#checkout").addEventListener("click", submitOrder);
+query("#checkout").addEventListener("click", () => {
+  void submitOrder();
+});
 
 // --- Arranque ---
 
