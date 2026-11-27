@@ -4,6 +4,7 @@ const ERROR_MESSAGES_BY_CODE = {
   email_taken: "Ese correo ya está registrado. Inicia sesión o usa otro correo.",
   validation_failed: "Revisa los datos del formulario.",
   missing_token: "Debes iniciar sesión para continuar.",
+  invalid_token: "Tu sesión expiró o no es válida. Inicia sesión de nuevo.",
   unauthorized: "No tienes permiso para esta acción.",
   forbidden_order: "Este pedido pertenece a otra cuenta.",
   conflict: "No se pudo completar por un conflicto con datos existentes.",
@@ -24,6 +25,8 @@ const ERROR_MESSAGES_BY_ENGLISH_TEXT = {
     "Ese correo ya está registrado. Inicia sesión o usa otro correo.",
   "Missing or invalid authorization header":
     "Debes iniciar sesión para continuar.",
+  "Invalid or expired token":
+    "Tu sesión expiró o no es válida. Inicia sesión de nuevo.",
   "Unauthorized": "No tienes permiso para esta acción.",
   "Resource already exists": "Ese dato ya existe en el sistema.",
   "Internal server error": "Error en el servidor. Intenta más tarde.",

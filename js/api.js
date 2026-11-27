@@ -93,3 +93,11 @@ export async function loginUser(loginBody) {
     body: loginBody,
   });
 }
+
+export function clearAuthenticatedSession() {
+  setAuthenticatedToken(null);
+}
+
+export async function fetchCurrentUser() {
+  return apiFetch("/auth/me", { useAuthentication: true });
+}

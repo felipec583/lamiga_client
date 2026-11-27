@@ -2,10 +2,11 @@
    El almacenamiento local NO representa autenticación ni almacenamiento seguro. */
 import { CART_STORAGE_KEY } from "./config.js";
 import {
+  clearAuthenticatedSession,
   fetchCatalogProducts,
+  fetchCurrentUser,
   fetchDeliveryAreas,
   getAuthenticatedToken,
-  setAuthenticatedToken,
 } from "./api.js";
 import { resolveApiErrorMessageSpanish } from "./apiErrorPresentation.js";
 import { enrichCatalogProduct } from "./catalogPresentation.js";
@@ -25,12 +26,13 @@ const formatCLP = (amount) =>
     maximumFractionDigits: 0,
   }).format(amount);
 const DEFAULT_STATE = {
-  mode: "guest",
   cart: {},
   stocks: {},
   orders: [],
   profile: { name: "", address: "" },
 };
+
+let authenticatedUser = null;
 
 // --- Estado y persistencia ---
 
@@ -40,7 +42,6 @@ function loadState() {
     if (!saved || typeof saved !== "object")
       return structuredClone(DEFAULT_STATE);
     return {
-      mode: saved.mode === "client" ? "client" : "guest",
       cart: saved.cart && typeof saved.cart === "object" ? saved.cart : {},
       stocks:
         saved.stocks && typeof saved.stocks === "object" ? saved.stocks : {},
@@ -98,6 +99,44 @@ sanitizeCart();
 
 // --- Utilidades de interfaz ---
 
+function syncProfileFromAuthenticatedUser(user) {
+  state.profile = {
+    name: user?.name ?? "",
+    address: user?.address ?? "",
+  };
+  save();
+}
+
+function endAuthenticatedSession({ notifyUser = true } = {}) {
+  clearAuthenticatedSession();
+  authenticatedUser = null;
+  renderAuthNavigation();
+  renderAccount();
+  if (notifyUser) {
+    showToast("Sesión cerrada.");
+  }
+}
+
+async function restoreAuthenticatedSession() {
+  if (!getAuthenticatedToken()) {
+    authenticatedUser = null;
+    return;
+  }
+
+  try {
+    const currentUserResponse = await fetchCurrentUser();
+    authenticatedUser = currentUserResponse.user;
+    syncProfileFromAuthenticatedUser(authenticatedUser);
+  } catch (error) {
+    if (error.statusCode === 401) {
+      endAuthenticatedSession({ notifyUser: false });
+      showToast(resolveApiErrorMessageSpanish(error));
+      return;
+    }
+    throw error;
+  }
+}
+
 function renderAuthNavigation() {
   const authNavigationHost = query("#auth-nav");
   if (!authNavigationHost) {
@@ -105,15 +144,20 @@ function renderAuthNavigation() {
   }
   authNavigationHost.replaceChildren();
 
-  if (getAuthenticatedToken()) {
+  if (authenticatedUser && getAuthenticatedToken()) {
+    const sessionLabel = makeElement(
+      "span",
+      "nav-session",
+      authenticatedUser.name || authenticatedUser.email,
+    );
+    sessionLabel.title = authenticatedUser.email;
+
     const logoutButton = makeElement("button", "button button-outline", "Salir");
     logoutButton.type = "button";
     logoutButton.addEventListener("click", () => {
-      setAuthenticatedToken(null);
-      renderAuthNavigation();
-      showToast("Sesión cerrada.");
+      endAuthenticatedSession();
     });
-    authNavigationHost.append(logoutButton);
+    authNavigationHost.append(sessionLabel, logoutButton);
     return;
   }
 
@@ -391,19 +435,31 @@ function closeCart() {
 // --- Cuenta e historial ---
 
 function renderAccount() {
-  const isClient = state.mode === "client";
-  query("#mode-guest").classList.toggle("is-active", !isClient);
-  query("#mode-client").classList.toggle("is-active", isClient);
-  query("#mode-guest").setAttribute("aria-pressed", String(!isClient));
-  query("#mode-client").setAttribute("aria-pressed", String(isClient));
-  query("#client-panel").hidden = !isClient;
-  query("#guest-message").hidden = isClient;
-  if (isClient) {
-    query("#saved-name").value = String(state.profile.name || "");
-    query("#saved-address").value = String(state.profile.address || "");
-    query("#delivery-address").value = String(state.profile.address || "");
-    renderHistory();
+  const isLoggedIn = Boolean(authenticatedUser);
+  query("#guest-message").hidden = isLoggedIn;
+  query("#logged-in-panel").hidden = !isLoggedIn;
+
+  if (!isLoggedIn) {
+    return;
   }
+
+  const identityHost = query("#account-identity");
+  identityHost.replaceChildren();
+  identityHost.append(
+    document.createTextNode("Sesión iniciada como "),
+    makeElement("strong", "", authenticatedUser.name || "cliente"),
+    document.createTextNode(` (${authenticatedUser.email})`),
+  );
+
+  query("#saved-email").value = authenticatedUser.email ?? "";
+  query("#saved-name").value = String(state.profile.name || authenticatedUser.name || "");
+  query("#saved-address").value = String(
+    state.profile.address || authenticatedUser.address || "",
+  );
+  query("#delivery-address").value = String(
+    state.profile.address || authenticatedUser.address || "",
+  );
+  renderHistory();
 }
 function renderHistory() {
   const historyArea = query("#order-history");
@@ -482,7 +538,7 @@ function submitOrder() {
     items,
     total,
   };
-  if (state.mode === "client") {
+  if (authenticatedUser) {
     state.orders.push(order);
     if (state.orders.length > 30) state.orders.shift();
   }
@@ -526,16 +582,6 @@ document
   .querySelectorAll('input[name="delivery"]')
   .forEach((input) => input.addEventListener("change", renderCart));
 query("#delivery-zone").addEventListener("change", renderCart);
-query("#mode-guest").addEventListener("click", () => {
-  state.mode = "guest";
-  save();
-  renderAccount();
-});
-query("#mode-client").addEventListener("click", () => {
-  state.mode = "client";
-  save();
-  renderAccount();
-});
 query("#save-data").addEventListener("click", () => {
   state.profile = {
     name: query("#saved-name").value.trim(),
@@ -543,7 +589,7 @@ query("#save-data").addEventListener("click", () => {
   };
   save();
   query("#saved-feedback").textContent =
-    "Datos de demostración guardados en este navegador.";
+    "Datos guardados en este navegador para el checkout.";
   query("#delivery-address").value = state.profile.address;
 });
 query("#checkout").addEventListener("click", submitOrder);
@@ -557,6 +603,7 @@ async function bootstrapShopFromApi() {
   );
   try {
     await Promise.all([reloadCatalogFromApi(), loadDeliveryAreasFromApi()]);
+    await restoreAuthenticatedSession();
     renderAuthNavigation();
     renderAccount();
   } catch (error) {

@@ -97,67 +97,65 @@
             <h2 id="account-title">Mi cuenta</h2>
           </div>
         </div>
-        <p class="muted">
-          Para probar los dos roles definidos en el informe, puedes cambiar
-          entre invitado y cliente registrado. El acceso es una simulación; no
-          se crean cuentas reales.
+        <p class="muted" id="account-intro">
+          Invitados pueden comprar con correo en el checkout. Si tienes cuenta,
+          inicia sesión para precargar tus datos y ver pedidos cuando el
+          historial esté conectado a la API.
         </p>
-        <div class="mode-switch" role="group" aria-label="Tipo de usuario">
-          <button
-            type="button"
-            class="mode-button is-active"
-            id="mode-guest"
-            aria-pressed="true"
-          >
-            Invitado
-          </button>
-          <button
-            type="button"
-            class="mode-button"
-            id="mode-client"
-            aria-pressed="false"
-          >
-            Cliente registrado (demo)
-          </button>
-        </div>
         <div class="account-panel" id="guest-message">
           <p>
-            Como <strong>invitado</strong> puedes consultar productos, utilizar
-            el carrito y simular un pedido. El historial y los datos guardados
-            solo están disponibles en el modo cliente.
+            No has iniciado sesión. Puedes explorar el catálogo, armar el
+            carrito y avanzar como invitado.
           </p>
+          <a class="button button-primary" href="login.html"
+            >Ingresar o registrarse</a
+          >
         </div>
-        <div class="account-panel" id="client-panel" hidden>
-          <h3>Datos de entrega guardados (demo)</h3>
+        <div class="account-panel" id="logged-in-panel" hidden>
+          <p class="account-identity" id="account-identity" aria-live="polite">
+          </p>
+          <h3>Datos de entrega</h3>
           <p class="muted">
-            Se guardan únicamente en este navegador. No introduzcas datos
-            personales reales.
+            Nombre y dirección se obtienen de tu cuenta. Los ajustes locales se
+            sincronizarán con el servidor en una fase posterior.
           </p>
           <div class="form-grid">
             <label
-              >Nombre de ejemplo
+              >Correo
+              <input
+                id="saved-email"
+                type="email"
+                readonly
+                autocomplete="email"
+            /></label>
+            <label
+              >Nombre
               <input
                 id="saved-name"
                 type="text"
                 maxlength="60"
-                placeholder="Cliente de prueba"
-                autocomplete="off"
+                placeholder="Tu nombre"
+                autocomplete="name"
             /></label>
             <label
-              >Dirección de ejemplo
+              >Dirección
               <input
                 id="saved-address"
                 type="text"
                 maxlength="120"
-                placeholder="Calle de ejemplo 123"
-                autocomplete="off"
+                placeholder="Calle y número"
+                autocomplete="street-address"
             /></label>
           </div>
           <button type="button" id="save-data" class="button button-outline">
-            Guardar datos de prueba
+            Guardar en este navegador
           </button>
           <p id="saved-feedback" class="feedback" role="status"></p>
           <h3>Historial de pedidos simulados</h3>
+          <p class="muted">
+            Los pedidos reales aparecerán aquí cuando el historial use la API
+            (fase 3.9).
+          </p>
           <div id="order-history" class="history"></div>
         </div>
       </section>
