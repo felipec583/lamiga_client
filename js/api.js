@@ -54,6 +54,7 @@ export async function apiFetch(
     apiError.statusCode = response.status;
     apiError.code = responsePayload.error;
     apiError.issues = responsePayload.issues;
+    apiError.name = "ApiError";
     throw apiError;
   }
 
@@ -77,4 +78,18 @@ export async function fetchCatalogProducts({ category, maxPrice } = {}) {
 
 export async function fetchDeliveryAreas() {
   return apiFetch("/areas");
+}
+
+export async function registerUser(registerBody) {
+  return apiFetch("/auth/register", {
+    method: "POST",
+    body: registerBody,
+  });
+}
+
+export async function loginUser(loginBody) {
+  return apiFetch("/auth/login", {
+    method: "POST",
+    body: loginBody,
+  });
 }

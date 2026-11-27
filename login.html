@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Ingreso y registro de clientes — Panadería La Miga."
+    />
+    <title>Ingresar · La Miga</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="js/login.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="logo" href="index.html" aria-label="Volver al catálogo"
+          >La Miga <small>Demo</small></a
+        >
+        <nav class="nav" aria-label="Navegación principal">
+          <a href="index.html">Volver a la tienda</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container section">
+      <section class="account" aria-labelledby="auth-title">
+        <p class="eyebrow">CUENTA DE CLIENTE</p>
+        <h1 id="auth-title">Ingresar o registrarse</h1>
+        <p class="muted">
+          El registro no entrega sesión automática: después debes iniciar
+          sesión.
+        </p>
+
+        <div
+          class="mode-switch"
+          role="tablist"
+          aria-label="Formulario de acceso"
+        >
+          <button
+            type="button"
+            class="mode-button is-active"
+            id="tab-login"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-login"
+          >
+            Ingresar
+          </button>
+          <button
+            type="button"
+            class="mode-button"
+            id="tab-register"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-register"
+          >
+            Registrarse
+          </button>
+        </div>
+
+        <div id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+          <form id="login-form" class="auth-form">
+            <div class="form-grid">
+              <label>
+                Correo
+                <input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  required
+                  autocomplete="email"
+                  maxlength="255"
+                />
+              </label>
+              <label>
+                Contraseña
+                <input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  required
+                  minlength="8"
+                  autocomplete="current-password"
+                  maxlength="128"
+                />
+              </label>
+            </div>
+            <div id="login-feedback" class="form-feedback" hidden></div>
+            <button type="submit" class="button button-primary">
+              Iniciar sesión
+            </button>
+          </form>
+        </div>
+
+        <div
+          id="panel-register"
+          role="tabpanel"
+          aria-labelledby="tab-register"
+          hidden
+        >
+          <form id="register-form" class="auth-form">
+            <div class="form-grid">
+              <label>
+                Nombre
+                <input
+                  id="register-name"
+                  name="name"
+                  type="text"
+                  required
+                  maxlength="255"
+                  autocomplete="name"
+                />
+              </label>
+              <label>
+                Correo
+                <input
+                  id="register-email"
+                  name="email"
+                  type="email"
+                  required
+                  autocomplete="email"
+                  maxlength="255"
+                />
+              </label>
+              <label>
+                Contraseña (mín. 8)
+                <input
+                  id="register-password"
+                  name="password"
+                  type="password"
+                  required
+                  minlength="8"
+                  maxlength="128"
+                  autocomplete="new-password"
+                />
+              </label>
+              <label>
+                Dirección (opcional)
+                <input
+                  id="register-address"
+                  name="address"
+                  type="text"
+                  maxlength="500"
+                  autocomplete="street-address"
+                />
+              </label>
+            </div>
+            <div id="register-feedback" class="form-feedback" hidden></div>
+            <button type="submit" class="button button-primary">
+              Crear cuenta
+            </button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

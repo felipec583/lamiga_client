@@ -1,7 +1,13 @@
 /* MVP académico. Catálogo y zonas desde API; pedidos locales hasta fase 3.6+.
    El almacenamiento local NO representa autenticación ni almacenamiento seguro. */
 import { CART_STORAGE_KEY } from "./config.js";
-import { fetchCatalogProducts, fetchDeliveryAreas } from "./api.js";
+import {
+  fetchCatalogProducts,
+  fetchDeliveryAreas,
+  getAuthenticatedToken,
+  setAuthenticatedToken,
+} from "./api.js";
+import { resolveApiErrorMessageSpanish } from "./apiErrorPresentation.js";
 import { enrichCatalogProduct } from "./catalogPresentation.js";
 
 // --- Catálogo en memoria (API) ---
@@ -91,6 +97,30 @@ function sanitizeCart() {
 sanitizeCart();
 
 // --- Utilidades de interfaz ---
+
+function renderAuthNavigation() {
+  const authNavigationHost = query("#auth-nav");
+  if (!authNavigationHost) {
+    return;
+  }
+  authNavigationHost.replaceChildren();
+
+  if (getAuthenticatedToken()) {
+    const logoutButton = makeElement("button", "button button-outline", "Salir");
+    logoutButton.type = "button";
+    logoutButton.addEventListener("click", () => {
+      setAuthenticatedToken(null);
+      renderAuthNavigation();
+      showToast("Sesión cerrada.");
+    });
+    authNavigationHost.append(logoutButton);
+    return;
+  }
+
+  const loginLink = makeElement("a", "", "Ingresar");
+  loginLink.href = "login.html";
+  authNavigationHost.append(loginLink);
+}
 
 function showToast(message) {
   const node = query("#toast");
@@ -470,20 +500,20 @@ function submitOrder() {
 // --- Event listeners ---
 
 query("#filter-category").addEventListener("change", () => {
-  void reloadCatalogFromApi().catch(() => {
-    showToast("No se pudo actualizar el catálogo.");
+  void reloadCatalogFromApi().catch((error) => {
+    showToast(resolveApiErrorMessageSpanish(error));
   });
 });
 query("#filter-price").addEventListener("change", () => {
-  void reloadCatalogFromApi().catch(() => {
-    showToast("No se pudo actualizar el catálogo.");
+  void reloadCatalogFromApi().catch((error) => {
+    showToast(resolveApiErrorMessageSpanish(error));
   });
 });
 query("#clear-filters").addEventListener("click", () => {
   query("#filter-category").value = "todas";
   query("#filter-price").value = "0";
-  void reloadCatalogFromApi().catch(() => {
-    showToast("No se pudo actualizar el catálogo.");
+  void reloadCatalogFromApi().catch((error) => {
+    showToast(resolveApiErrorMessageSpanish(error));
   });
 });
 query("#open-cart").addEventListener("click", openCart);
@@ -527,16 +557,14 @@ async function bootstrapShopFromApi() {
   );
   try {
     await Promise.all([reloadCatalogFromApi(), loadDeliveryAreasFromApi()]);
+    renderAuthNavigation();
     renderAccount();
-  } catch {
+  } catch (error) {
+    const spanishErrorMessage = resolveApiErrorMessageSpanish(error);
     productGrid.replaceChildren(
-      makeElement(
-        "p",
-        "empty",
-        "No se pudo conectar con la API. Inicia el backend y recarga la página.",
-      ),
+      makeElement("p", "empty", spanishErrorMessage),
     );
-    showToast("Error al cargar catálogo o zonas de despacho.");
+    showToast(spanishErrorMessage);
   }
 }
 
