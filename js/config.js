@@ -7,7 +7,7 @@ function resolveApiBaseUrl() {
     return "http://127.0.0.1:4000";
   }
 
-  return "https://your-api.onrender.com";
+  return "https://lamiga-api.onrender.com";
 }
 
 export const API_BASE_URL = resolveApiBaseUrl();
