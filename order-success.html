@@ -31,11 +31,17 @@
           Procesando confirmación…
         </p>
         <p class="muted" id="success-detail">
-          El estado <strong>pagado</strong> en el sistema se confirma cuando el
-          servidor recibe el aviso de Stripe (webhook). En local, ejecuta
-          <code>stripe listen</code> si aún no marcas el pedido como pagado en
-          la base de datos.
+          El estado <strong>pagado</strong> en la base de datos se confirma con
+          el webhook de Stripe. En local, mantén
+          <code>stripe listen</code> activo.
         </p>
+        <div id="success-feedback" class="form-feedback" role="status"></div>
+        <div id="order-receipt" class="account-panel receipt-panel" hidden>
+          <h2 class="receipt-title">Resumen del pedido</h2>
+          <p id="receipt-status" class="receipt-status"></p>
+          <ul id="receipt-lines" class="receipt-lines"></ul>
+          <dl class="meta-list receipt-totals" id="receipt-totals"></dl>
+        </div>
         <dl class="meta-list" id="success-meta" hidden></dl>
         <div class="result-actions">
           <a class="button button-primary" href="index.html"

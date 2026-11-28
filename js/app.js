@@ -1,5 +1,8 @@
 /* MVP académico. Catálogo, POST /orders y redirect a Stripe Checkout. */
-import { CART_STORAGE_KEY } from "./config.js";
+import {
+  CART_STORAGE_KEY,
+  LAST_GUEST_EMAIL_STORAGE_KEY,
+} from "./config.js";
 import {
   buildCreateOrderBody,
   clearAuthenticatedSession,
@@ -806,6 +809,10 @@ async function submitOrder() {
       await loadOrderHistoryFromApi();
       closeCart();
       return;
+    }
+
+    if (!isLoggedIn && guestEmailValue) {
+      sessionStorage.setItem(LAST_GUEST_EMAIL_STORAGE_KEY, guestEmailValue);
     }
 
     window.location.href = checkoutResponse.checkoutUrl;

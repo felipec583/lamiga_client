@@ -168,3 +168,13 @@ export async function updateMyProfile(profileBody) {
     useAuthentication: true,
   });
 }
+
+export async function fetchOrderById(orderId, { guestEmail } = {}) {
+  let requestPath = `/orders/${orderId}`;
+  if (guestEmail) {
+    requestPath += `?guest_email=${encodeURIComponent(guestEmail)}`;
+  }
+  return apiFetch(requestPath, {
+    useAuthentication: Boolean(getAuthenticatedToken()),
+  });
+}
