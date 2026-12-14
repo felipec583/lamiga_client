@@ -7,6 +7,7 @@ import { resolveApiErrorMessageSpanish } from "./apiErrorPresentation.js";
 import { LAST_GUEST_EMAIL_STORAGE_KEY } from "./config.js";
 import { enrichCatalogProduct } from "./catalogPresentation.js";
 import { clearFormAlert, showFormAlert } from "./formAlerts.js";
+import { RECEIPT_LOAD_FAILURE_SUMMARY } from "./receiptFailureCopy.js";
 
 const query = (selector) => document.querySelector(selector);
 
@@ -155,8 +156,7 @@ async function bootstrapOrderSuccessPage() {
     renderStripeMeta(sessionId, apiOrder.id);
 
   } catch (error) {
-    query("#success-summary").textContent =
-      "No pudimos cargar el resumen del pedido.";
+    query("#success-summary").textContent = RECEIPT_LOAD_FAILURE_SUMMARY;
     showFormAlert(feedbackHost, resolveApiErrorMessageSpanish(error));
     renderStripeMeta(sessionId, orderId);
   }
