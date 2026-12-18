@@ -1,5 +1,6 @@
 import { createCheckoutSession } from "./api.js";
 import { resolveApiErrorMessageSpanish } from "./apiErrorPresentation.js";
+import { APP_STRIPE_CANCEL_SUMMARY, isAppStripeReturn } from "./appPayReturnCopy.js";
 import { clearFormAlert, showFormAlert } from "./formAlerts.js";
 
 const query = (selector) => document.querySelector(selector);
@@ -37,9 +38,16 @@ async function handleRetryCheckoutClick(orderId) {
 }
 
 function bootstrapCancelledPage() {
-  const orderId = readOrderIdFromQuery();
   const summaryHost = query("#cancel-summary");
   const retryButton = query("#retry-checkout");
+
+  if (isAppStripeReturn(new URLSearchParams(window.location.search))) {
+    summaryHost.textContent = APP_STRIPE_CANCEL_SUMMARY;
+    retryButton.hidden = true;
+    return;
+  }
+
+  const orderId = readOrderIdFromQuery();
 
   if (orderId) {
     summaryHost.innerHTML = `No se realizó el cobro. El pedido <strong>#${orderId}</strong> sigue en estado <strong>pendiente</strong>.`;

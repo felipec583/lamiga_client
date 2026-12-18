@@ -8,6 +8,7 @@ import { LAST_GUEST_EMAIL_STORAGE_KEY } from "./config.js";
 import { enrichCatalogProduct } from "./catalogPresentation.js";
 import { clearFormAlert, showFormAlert } from "./formAlerts.js";
 import { RECEIPT_LOAD_FAILURE_SUMMARY } from "./receiptFailureCopy.js";
+import { APP_STRIPE_RETURN_SUMMARY, isAppStripeReturn } from "./appPayReturnCopy.js";
 
 const query = (selector) => document.querySelector(selector);
 
@@ -121,6 +122,15 @@ function renderFallbackWithoutOrderId(sessionId) {
 async function bootstrapOrderSuccessPage() {
   const feedbackHost = query("#success-feedback");
   clearFormAlert(feedbackHost);
+
+  if (isAppStripeReturn(new URLSearchParams(window.location.search))) {
+    query("#success-summary").textContent = APP_STRIPE_RETURN_SUMMARY;
+    const receiptPanel = query("#order-receipt");
+    if (receiptPanel) receiptPanel.hidden = true;
+    const metaHost = query("#success-meta");
+    if (metaHost) metaHost.hidden = true;
+    return;
+  }
 
   const { sessionId, orderIdRaw } = readQueryParameters();
   const orderId = parseOrderId(orderIdRaw);
