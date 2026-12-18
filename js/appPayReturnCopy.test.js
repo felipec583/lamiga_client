@@ -13,7 +13,7 @@ test("from=app is detected", () => {
 
 test("summary tells the user to return to the app", () => {
   assert.match(APP_STRIPE_RETURN_SUMMARY, /app/i);
-  assert.match(APP_STRIPE_RETURN_SUMMARY, /Ya pagué/i);
+  assert.match(APP_STRIPE_RETURN_SUMMARY, /Consultar mi último pedido/i);
 });
 
 test("cancel summary mentions the app", () => {
